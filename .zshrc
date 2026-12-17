@@ -57,6 +57,9 @@ bindkey '^[[Z' undo                                             # Shift+tab undo
 bindkey -s '^[h' 'htop\n'
 bindkey -s '^[e' 'thunar .\n'
 
+# Custom functions: each folder in 'functions' is added to fpath (newest version first)
+fpath=("${__MY_TOOLS_PATH}"/functions/*(N/On) $fpath)
+
 # Theming section
 autoload -U compinit colors zcalc
 compinit
