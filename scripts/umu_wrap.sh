@@ -4,6 +4,8 @@
 
 set -euo pipefail
 
+source "$(dirname "$(readlink -f "$0")")/../shared/log.sh"
+
 # Use the physical path, because symbolic links to the folder do not exist in the sandbox
 cd -P .
 
@@ -39,15 +41,6 @@ If the Proton version is not installed, it is downloaded to $PROTON_DIR
 USAGE
 }
 
-info() {
-  echo "[INFO] $*"
-}
-
-error() {
-  echo "[ERROR] $*" >&2
-  exit 1
-}
-
 usage_error() {
   usage >&2
   exit 1
@@ -65,7 +58,7 @@ parse_arguments() {
         exit 0
         ;;
       --proton)
-        [[ -n "${2:-}" ]] || error "--proton requires a version"
+        [[ -n "${2:-}" ]] || _log_fatal "--proton requires a version"
         proton="$2"
         shift 2
         ;;
@@ -101,7 +94,7 @@ parse_arguments() {
   esac
 
   if [[ "$clean" == "yes" && -n "$game_id$exe$proton$sandbox" ]]; then
-    error "--clean does not accept other arguments"
+    _log_fatal "--clean does not accept other arguments"
   fi
 }
 
@@ -115,7 +108,7 @@ read_property() {
 load_saved_config() {
   [[ -f "$CONFIG_FILE" ]] || return 0
 
-  info "Using $CONFIG_FILE"
+  _log_info "Using $CONFIG_FILE"
   if [[ -z "$game_id" && -z "$exe" ]]; then
     game_id="$(read_property gameid)"
     exe="$(read_property exe)"
@@ -139,7 +132,7 @@ CONFIG
 
 validate_game_id() {
   if [[ -z "$game_id" || "$game_id" == */* || "$game_id" == "." || "$game_id" == ".." ]]; then
-    error "Invalid GAMEID: '$game_id'"
+    _log_fatal "Invalid GAMEID: '$game_id'"
   fi
 }
 
@@ -149,15 +142,15 @@ validate_config() {
   fi
   validate_game_id
   if [[ ! "$proton" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-    error "Invalid Proton version: '$proton'"
+    _log_fatal "Invalid Proton version: '$proton'"
   fi
   if [[ ! -f "$exe" ]]; then
-    error "Executable not found: $exe"
+    _log_fatal "Executable not found: $exe"
   fi
   case "$sandbox" in
     yes) validate_sandbox ;;
     no) ;;
-    *) error "Invalid sandbox value: '$sandbox'. Use 'yes' or 'no'" ;;
+    *) _log_fatal "Invalid sandbox value: '$sandbox'. Use 'yes' or 'no'" ;;
   esac
 }
 
@@ -168,13 +161,13 @@ validate_sandbox() {
   exe_path="$(realpath -- "$exe")"
 
   if [[ "$home_path/" == "${PWD%/}/"* ]]; then
-    error "The sandbox cannot run in '$PWD', because it contains the home folder"
+    _log_fatal "The sandbox cannot run in '$PWD', because it contains the home folder"
   fi
   if [[ "$exe_path" != "$PWD/"* ]]; then
-    error "With --sandbox, the executable must be in the current folder: $exe_path"
+    _log_fatal "With --sandbox, the executable must be in the current folder: $exe_path"
   fi
   if [[ -z "${DISPLAY:-}" ]]; then
-    error "DISPLAY is not set. The sandbox requires X11"
+    _log_fatal "DISPLAY is not set. The sandbox requires X11"
   fi
 }
 
@@ -184,7 +177,7 @@ prefix_path() {
 
 # Deletes the Wine prefix and the properties file. The prefix can contain saved games, so this asks first.
 clean_game() {
-  [[ -f "$CONFIG_FILE" ]] || error "Nothing to clean: $CONFIG_FILE not found"
+  [[ -f "$CONFIG_FILE" ]] || _log_fatal "Nothing to clean: $CONFIG_FILE not found"
   game_id="$(read_property gameid)"
   validate_game_id
 
@@ -201,21 +194,21 @@ clean_game() {
   local answer=""
   read -r -p "Continue? [y/N] " answer || true
   if [[ "$answer" != [yY] ]]; then
-    info "Cancelled"
+    _log_info "Cancelled"
     return
   fi
 
   rm -rf -- "${targets[@]}"
-  info "Deleted"
+  _log_info "Deleted"
 }
 
 check_required_tools() {
   local tool
   for tool in umu-run curl jq; do
-    command -v "$tool" >/dev/null 2>&1 || error "$tool not found"
+    command -v "$tool" >/dev/null 2>&1 || _log_fatal "$tool not found"
   done
   if [[ "$sandbox" == "yes" ]]; then
-    command -v bwrap >/dev/null 2>&1 || error "bwrap not found"
+    command -v bwrap >/dev/null 2>&1 || _log_fatal "bwrap not found"
   fi
 }
 
@@ -251,14 +244,14 @@ install_proton() (
   trap 'rm -rf "$tmp"' EXIT
   cd "$tmp"
 
-  info "Downloading $archive"
+  _log_info "Downloading $archive"
   curl -fL --progress-bar -o "$archive" "$url"
   curl -fsSL -o checksum "${url%.tar.gz}.sha512sum"
   sha512sum --check --strict checksum
 
-  info "Installing $name in $PROTON_DIR"
+  _log_info "Installing $name in $PROTON_DIR"
   tar -xzf "$archive"
-  [[ -f "$name/proton" ]] || error "Unexpected content in $archive"
+  [[ -f "$name/proton" ]] || _log_fatal "Unexpected content in $archive"
   mv -T "$name" "$PROTON_DIR/$name"
 )
 
@@ -279,7 +272,7 @@ resolve_proton() {
   fi
 
   local url
-  url="$(find_archive_url "$release")" || error "Cannot find a GE-Proton x86_64 release for '$proton'"
+  url="$(find_archive_url "$release")" || _log_fatal "Cannot find a GE-Proton x86_64 release for '$proton'"
   proton="$(basename "$url" .tar.gz)"
 
   if ! is_proton_installed "$proton"; then
@@ -297,7 +290,7 @@ exec_in_sandbox() {
   local -r sandbox_xauthority="/tmp/.Xauthority"
 
   if [[ ! -d "$UMU_DIR" ]]; then
-    error "umu runtime not found in $UMU_DIR. Run a game one time with --no-sandbox to install it"
+    _log_fatal "umu runtime not found in $UMU_DIR. Run a game one time with --no-sandbox to install it"
   fi
 
   # Start with an empty environment, because variables can contain tokens.
@@ -387,11 +380,11 @@ start_game() {
   export WINEPREFIX
   export PROTONPATH="$PROTON_DIR/$proton"
 
-  info "GAMEID: $GAMEID"
-  info "WINEPREFIX: $WINEPREFIX"
-  info "PROTONPATH: $PROTONPATH"
-  info "Executable: $exe_path"
-  info "Sandbox: $sandbox"
+  _log_info "GAMEID: $GAMEID"
+  _log_info "WINEPREFIX: $WINEPREFIX"
+  _log_info "PROTONPATH: $PROTONPATH"
+  _log_info "Executable: $exe_path"
+  _log_info "Sandbox: $sandbox"
 
   if [[ "$sandbox" == "yes" ]]; then
     exec_in_sandbox "$exe_path"
