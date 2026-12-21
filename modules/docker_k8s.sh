@@ -32,14 +32,14 @@ then
         echo "  $i) $line"
         i=$((i+1))
       done
-      echo "[INFO] Select one (type number and ENTER):"
+      _log_info "Select one (type number and ENTER):"
       selected_index=1
       read selected_index
       i=1
       echo "$pod_name" | while IFS= read -r line
       do
         if [ "$selected_index" -eq "$i" ]; then
-          echo "[INFO] Forwarding...$line"
+          _log_info "Forwarding...$line"
           kubectl port-forward $line $port:8080
           return
         else
@@ -47,7 +47,7 @@ then
         fi
       done
     else
-      echo "[INFO] Forwarding...$pod_name"
+      _log_info "Forwarding...$pod_name"
       kubectl port-forward $pod_name $port:8080
       return
     fi
