@@ -113,7 +113,7 @@ main() {
   add_audio
   add_isolation
 
-  exec bwrap "${BWRAP_ARGS[@]}" firefox --no-remote "$@"
+  exec bwrap "${BWRAP_ARGS[@]}" firefox --private-window --no-remote "$@"
 }
 
 main "$@"
